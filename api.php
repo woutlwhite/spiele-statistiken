@@ -6,6 +6,17 @@ header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
 
+/* Die App darf auch auf GitHub Pages liegen und von dort auf diesen Speicher zugreifen. */
+const ERLAUBT = ['https://woutlwhite.github.io'];
+header('Vary: Origin');
+if (in_array($_SERVER['HTTP_ORIGIN'] ?? '', ERLAUBT, true)) {
+  header('Access-Control-Allow-Origin: ' . $_SERVER['HTTP_ORIGIN']);
+  header('Access-Control-Allow-Headers: Content-Type, X-Spiele-Token');
+  header('Access-Control-Allow-Methods: POST');
+  header('Access-Control-Max-Age: 86400');
+  if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(204); exit; }
+}
+
 function antwort(array $d, int $code = 200): void { http_response_code($code); echo json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); exit; }
 function fehler(string $was, int $code): void { antwort(['app' => 'spiele', 'fehler' => $was], $code); }
 set_exception_handler(function (Throwable $e): void { error_log('spiele-statistiken: ' . $e->getMessage()); fehler('server', 500); });
