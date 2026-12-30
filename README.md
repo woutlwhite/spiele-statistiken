@@ -11,13 +11,17 @@ Brett- und Kartenspiele eintragen, Punkte und Siege verfolgen.
 
 Reines HTML, CSS und JavaScript, dazu ein PHP-Skript für den Abgleich. Kein npm, kein Build, keine Abhängigkeiten.
 
+**App:** https://woutlwhite.github.io/spiele-statistiken/
+
+GitHub Pages liefert den Branch `main` aus, jeder Push ist ein Deploy. Der Speicher `api.php` liegt auf dem eigenen Webspace, seine Adresse steht oben in `sync.js`. Ändert sich `api.php`, muss die Datei dort neu hochgeladen werden.
+
 ## Auf dem Webspace installieren
 
 1. Alle Dateien in einen Ordner auf dem Webspace legen. Nötig sind PHP ab 7.4 mit `pdo_sqlite` und HTTPS.
 2. Die Seite öffnen und **sofort** unter „Verwalten“ ein Passwort festlegen. Wer das zuerst tut, dem gehört der Speicher.
 3. Auf jedem weiteren Gerät dasselbe Passwort eingeben.
 
-Ohne PHP, etwa auf GitHub Pages, läuft die App auch. Dann bleiben die Daten auf dem jeweiligen Gerät.
+Ohne PHP läuft die App auch. Dann bleiben die Daten auf dem jeweiligen Gerät.
 
 Lokal starten: `php -S localhost:8000` und http://localhost:8000 öffnen.
 

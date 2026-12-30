@@ -2,6 +2,8 @@
 /* Abgleich mit api.php (SQLite). Die App arbeitet immer lokal, übertragen werden nur Änderungen.
    Jeder Datensatz hat einen Schlüssel wie "plays/abc"; bei Konflikten gilt die zuletzt übertragene Fassung. */
 const SKEY = KEY + ':sync';
+// Auf GitHub Pages liegt nur die App, der Speicher ist auf dem eigenen Webspace.
+const API = location.hostname.endsWith('.github.io') ? 'https://blosshaxat.at/spiele-statistiken/api.php' : 'api.php';
 const TEILE = ['players', 'games', 'plays'];
 let server = 'unbekannt'; // unbekannt | fehlt | neu | bereit | gestoert
 let serverFehler = '', letzter = null, laeuft = false, nochmal = false, warte = 0;
@@ -32,7 +34,7 @@ const trennen = () => { try { localStorage.removeItem(SKEY); } catch { /* gesper
 
 async function api(aktion, daten = {}, token = '') {
   let r, j;
-  try { r = await fetch('api.php', { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json', 'X-Spiele-Token': token }, body: JSON.stringify({ aktion, ...daten }) }); }
+  try { r = await fetch(API, { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json', 'X-Spiele-Token': token }, body: JSON.stringify({ aktion, ...daten }) }); }
   catch { throw new Error('offline'); }
   try { j = await r.json(); } catch { j = null; }
   if (!j || j.app !== 'spiele') throw new Error(r.status >= 500 ? 'server' : 'fehlt');
@@ -175,7 +177,7 @@ AKTION.trennen = () => {
 async function serverSuchen() {
   if (zustand()) { abgleichen(); return; }
   try { server = (await api('status')).eingerichtet ? 'bereit' : 'neu'; serverFehler = ''; }
-  catch (x) { server = x.message === 'fehlt' || x.message === 'offline' ? 'fehlt' : 'gestoert'; serverFehler = server === 'gestoert' ? x.message : ''; }
+  catch (x) { server = API === 'api.php' && ['fehlt', 'offline'].includes(x.message) ? 'fehlt' : 'gestoert'; serverFehler = server === 'gestoert' ? x.message : ''; }
   if (server !== 'fehlt') auffrischen();
 }
 addEventListener('online', serverSuchen);
