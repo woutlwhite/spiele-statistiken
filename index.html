@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="de-AT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Spiele-Statistik</title>
+<meta name="description" content="Brett- und Kartenspiele eintragen, Punkte und Siege verfolgen.">
+<meta name="theme-color" content="#1d5c4f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preload" href="rubik.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:Rubik;src:url(rubik.woff2) format("woff2");font-weight:300 900;font-display:swap}
+:root{
+  color-scheme:light dark;
+  --filz:#1d5c4f;--filz-feld:#4b8578;--filz-text:#fff;--filz-leise:#cfe3dd;
+  --grund:#f4f7f6;--flaeche:#fff;--tinte:#17211f;--leise:#53625e;--linie:#c3cfcb;
+  --gelb:#f4bc1c;--auf-gelb:#221a00;--rot:#a82a20;
+}
+@media (prefers-color-scheme:dark){:root{
+  --filz:#174a40;--filz-feld:#3d7467;
+  --grund:#111a18;--flaeche:#1a2623;--tinte:#e9f0ee;--leise:#a3b4af;--linie:#37463f;--rot:#ff9b8f;
+}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--grund);color:var(--tinte);font:1rem/1.5 Rubik,system-ui,sans-serif;
+  padding-bottom:calc(5rem + env(safe-area-inset-bottom))}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--gelb);outline-offset:2px;box-shadow:0 0 0 2px var(--tinte)}
+main:focus{outline:0;box-shadow:none}
+h1,h2,h3,p{margin:0}
+h1{font-size:1.75rem;line-height:1.15;font-weight:700;letter-spacing:-.01em}
+h2{font-size:1.2rem;line-height:1.3;font-weight:600}
+.breite{width:min(100% - 2rem,42rem);margin-inline:auto}
+.leise{color:var(--leise)}
+.zahl{font-variant-numeric:tabular-nums}
+
+nav{position:fixed;inset:auto 0 0;z-index:5;background:var(--flaeche);border-top:1px solid var(--linie);padding-bottom:env(safe-area-inset-bottom)}
+nav div{display:grid;grid-template-columns:repeat(4,1fr);max-width:42rem;margin:auto}
+nav a{display:grid;place-items:center;min-height:3.5rem;color:var(--leise);text-decoration:none;font-size:.95rem;border-top:4px solid transparent}
+nav a[aria-current]{color:var(--tinte);font-weight:600;border-color:var(--gelb)}
+
+/* Spielbrett */
+.brett{background:var(--filz);color:var(--filz-text);padding:1.5rem 0 1.75rem}
+.brett :focus-visible{box-shadow:none}
+.brett .kopf{display:flex;flex-wrap:wrap;gap:.75rem 1rem;align-items:center;justify-content:space-between;margin-bottom:1.5rem}
+.brett select{background:var(--filz);border-color:var(--filz-leise);max-width:100%;width:auto}
+.brett option{background:var(--flaeche);color:var(--tinte)}
+.bahnen{list-style:none;margin:0;padding:0;display:grid;gap:.35rem}
+.bahn{display:grid;grid-template-columns:minmax(4.5rem,7.5rem) 1fr 2.25rem;gap:.5rem;align-items:center;min-height:3rem}
+.bahn b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bahn .siege{font-size:1.6rem;font-weight:700;text-align:right;line-height:1}
+.spur{position:relative;height:3rem;margin:0 .8rem}
+.spur::before{content:"";position:absolute;left:0;right:0;top:2.2rem;height:2px;background:var(--filz-feld)}
+.spur i{position:absolute;top:2.2rem;width:.7rem;height:.7rem;margin:-.3rem 0 0 -.35rem;border-radius:50%;background:var(--filz-feld)}
+.spur svg{position:absolute;bottom:.55rem;width:1.7rem;height:2.4rem;margin-left:-.85rem;transition:left .5s cubic-bezier(.3,1.3,.6,1)}
+.kegel{stroke:#fff;stroke-width:1.6;stroke-linejoin:round;flex:none}
+.klein{width:1.05rem;height:1.5rem;stroke:var(--tinte);stroke-width:1}
+.brett .leer{max-width:32rem;color:var(--filz-leise);margin-bottom:1.25rem}
+
+section{margin-block:2rem}
+section>h2{margin-bottom:.6rem}
+table{width:100%;border-collapse:collapse}
+th,td{padding:.6rem .4rem;text-align:right;border-bottom:1px solid var(--linie)}
+th{font-weight:400;color:var(--leise);font-size:.9rem;vertical-align:bottom}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+td:first-child{font-weight:500;overflow-wrap:anywhere}
+.rollen{overflow-x:auto}
+
+/* Bedienung */
+.knopf{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:2.75rem;padding:.4rem 1rem;border:1px solid var(--leise);border-radius:.4rem;background:var(--flaeche);color:var(--tinte);text-decoration:none}
+.haupt{background:var(--gelb);border-color:var(--gelb);color:var(--auf-gelb);font-weight:600}
+.weg{color:var(--rot);border-color:currentColor}
+.reihe{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center}
+input:not([type=radio]),select{min-height:2.75rem;width:100%;padding:.4rem .7rem;border:1px solid var(--leise);border-radius:.4rem;background:var(--flaeche)}
+label.feld{display:grid;gap:.25rem}
+fieldset{border:0;padding:0;margin:0;min-width:0}
+legend{padding:0;margin-bottom:.4rem;font-weight:600}
+form.block,.block{display:grid;gap:1.6rem}
+.wahl{display:flex;flex-wrap:wrap;gap:.5rem}
+.chip{display:inline-flex;align-items:center;gap:.5rem;min-height:2.75rem;padding:.3rem .85rem;border:1px solid var(--linie);border-radius:.4rem;background:var(--flaeche);text-align:left}
+.chip[aria-pressed=true]{border-color:var(--tinte);box-shadow:inset 0 0 0 1px var(--tinte);font-weight:600}
+.chip[aria-pressed=true]:focus-visible{box-shadow:inset 0 0 0 1px var(--tinte),0 0 0 2px var(--tinte)}
+.neu{display:flex;gap:.5rem;margin-top:.6rem;max-width:24rem}
+.stand{display:grid;grid-template-columns:1fr 6.5rem 4.5rem;gap:.6rem;align-items:center;padding:.5rem 0;border-bottom:1px solid var(--linie)}
+.stand.ohne{grid-template-columns:1fr 4.5rem}
+.sieg{justify-content:center}
+.name{display:flex;align-items:center;gap:.6rem;min-width:0;overflow-wrap:anywhere}
+.name>span{min-width:0}
+.stand input{text-align:right;font-size:1.15rem;font-weight:600}
+.sieg[aria-pressed=true]{background:var(--gelb);border-color:var(--gelb);color:var(--auf-gelb);font-weight:600;box-shadow:none}
+.hinweis{padding:.6rem .8rem;border-left:4px solid var(--gelb);background:var(--flaeche)}
+.fehler{color:var(--rot);font-weight:500}
+.fehler:empty{display:none}
+
+.liste{list-style:none;margin:0;padding:0}
+.liste>li{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.65rem 0;border-bottom:1px solid var(--linie)}
+.liste>.partie{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch;gap:.4rem}
+.partie .oben{display:flex;justify-content:space-between;align-items:center;gap:1rem}
+.partie h3{font-size:1.05rem;font-weight:600}
+.punkte{display:flex;flex-wrap:wrap;gap:.3rem 1.2rem;list-style:none;padding:0;margin:0}
+.punkte li{display:flex;gap:.4rem;align-items:center}
+.punkte .gewonnen{font-weight:700}
+.krone{background:var(--gelb);color:var(--auf-gelb);font-size:.8rem;font-weight:600;padding:0 .4rem;border-radius:.2rem}
+
+dialog{width:min(100% - 2rem,30rem);border:0;border-radius:.6rem;padding:1.25rem;background:var(--grund);color:var(--tinte);max-height:calc(100dvh - 2rem)}
+dialog::backdrop{background:#0b1f1acc}
+dialog form{display:grid;gap:1.1rem}
+.paar{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
+.zusatz{display:grid;grid-template-columns:1fr 4rem 4rem 2.75rem;gap:.4rem;margin-bottom:.5rem;align-items:end}
+.zusatz .knopf{padding:0}
+.farben{display:flex;flex-wrap:wrap;gap:.4rem}
+.farben label{display:grid;place-items:center;width:3rem;height:3.4rem;border:1px solid var(--linie);border-radius:.4rem;background:var(--flaeche);cursor:pointer}
+.farben label:has(:checked){border-color:var(--tinte);box-shadow:inset 0 0 0 2px var(--tinte)}
+.farben label:has(:focus-visible){outline:3px solid var(--gelb);outline-offset:2px}
+.farben input{position:absolute;opacity:0}
+.meldung{position:fixed;z-index:9;left:50%;translate:-50% 0;bottom:calc(4.6rem + env(safe-area-inset-bottom));display:flex;align-items:center;gap:1rem;background:var(--tinte);color:var(--grund);padding:.6rem 1rem;border-radius:.4rem;width:max-content;max-width:calc(100% - 2rem)}
+.meldung[hidden]{display:none}
+.meldung button{background:none;border:0;text-decoration:underline;font-weight:600;min-height:2.25rem}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main id="app" tabindex="-1"></main>
+<nav aria-label="Hauptmenü"><div>
+  <a href="#rang">Rangliste</a><a href="#neu">Eintragen</a><a href="#verlauf">Verlauf</a><a href="#listen">Verwalten</a>
+</div></nav>
+<dialog id="dlg"></dialog>
+<div class="meldung" id="meldung" role="status" hidden></div>
+<input type="file" id="datei" accept=".json,application/json" hidden>
+<noscript>Diese App braucht JavaScript.</noscript>
+<script src="app.js"></script>
+</body>
+</html>
