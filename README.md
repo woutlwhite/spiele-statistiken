@@ -2,8 +2,6 @@
 
 Brett- und Kartenspiele eintragen, Punkte und Siege verfolgen.
 
-**App:** https://woutlwhite.github.io/spiele-statistiken/
-
 - Spiele mit Art, Wertung, Spielerzahl und Ergänzungen anlegen
 - Partien mit Spielern, Punkten und Sieger eintragen, später ändern oder löschen
 - Rangliste gesamt oder pro Spiel
@@ -11,12 +9,24 @@ Brett- und Kartenspiele eintragen, Punkte und Siege verfolgen.
 
 ## Technik
 
-Reines HTML, CSS und JavaScript. Kein npm, kein Build, keine Abhängigkeiten. GitHub Pages liefert den Branch `main` direkt aus, jeder Push ist ein Deploy.
+Reines HTML, CSS und JavaScript, dazu ein PHP-Skript für den Abgleich. Kein npm, kein Build, keine Abhängigkeiten.
 
-Lokal starten: `python3 -m http.server` und http://localhost:8000 öffnen.
+## Auf dem Webspace installieren
+
+1. Alle Dateien in einen Ordner auf dem Webspace legen. Nötig sind PHP ab 7.4 mit `pdo_sqlite` und HTTPS.
+2. Die Seite öffnen und **sofort** unter „Verwalten“ ein Passwort festlegen. Wer das zuerst tut, dem gehört der Speicher.
+3. Auf jedem weiteren Gerät dasselbe Passwort eingeben.
+
+Ohne PHP, etwa auf GitHub Pages, läuft die App auch. Dann bleiben die Daten auf dem jeweiligen Gerät.
+
+Lokal starten: `php -S localhost:8000` und http://localhost:8000 öffnen.
 
 ## Daten
 
-Alles liegt in `localStorage` im Browser des jeweiligen Geräts. Nichts wird hochgeladen, auch nicht in dieses Repo. Unter „Verwalten“ lässt sich eine Sicherung als JSON-Datei speichern und laden.
+Die App speichert immer zuerst im Browser (`localStorage`) und funktioniert daher offline. Verbundene Geräte gleichen Änderungen über `api.php` ab. Ändern zwei Geräte dieselbe Partie, gilt die zuletzt übertragene Fassung.
+
+Die SQLite-Datei liegt in `spiele-statistiken-daten` oberhalb von `public_html`, also außerhalb des Webs. Darf PHP dort nicht schreiben, wird der gesperrte Unterordner `daten` verwendet. Beides gehört nicht in dieses Repo.
+
+**Passwort vergessen?** Die SQLite-Datei auf dem Webspace umbenennen (andere Endung), die Seite öffnen und ein neues Passwort festlegen. Die Geräte bringen ihre Daten beim Verbinden wieder mit.
 
 Schrift: [Rubik](https://github.com/googlefonts/rubik), SIL Open Font License (`rubik-OFL.txt`).

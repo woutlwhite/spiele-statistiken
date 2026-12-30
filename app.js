@@ -1,5 +1,6 @@
 'use strict';
-/* Spiele-Statistik: alles läuft im Browser, gespeichert wird in localStorage. */
+/* Spiele-Statistik: alles läuft im Browser, gespeichert wird in localStorage.
+   Den Abgleich zwischen Geräten macht sync.js. */
 const KEY = 'spiele-statistiken:v1';
 const FARBEN = [['Rot', '#d0382b'], ['Blau', '#2468b4'], ['Gelb', '#f4bc1c'], ['Grün', '#3a9a52'],
   ['Orange', '#e5761f'], ['Violett', '#8450a8'], ['Weiß', '#f5f5f0'], ['Schwarz', '#262626']];
@@ -59,12 +60,15 @@ function speichern() {
 }
 /* Änderung ausführen, speichern, optional „Rückgängig“ anbieten. */
 function aendern(fn, text, undo) {
-  const vorher = JSON.stringify(db);
+  const vorher = JSON.stringify(db), alt = karte(db);
   fn();
   const ok = speichern();
   if (!ok) db = JSON.parse(vorher);
+  // Rückgängig setzt nur die eigene Änderung zurück, nicht was inzwischen von anderen Geräten kam.
+  const zurueck = ok && undo ? unterschied(karte(db), alt) : null;
+  if (ok) bald();
   zeichnen();
-  if (ok && text) melden(text, undo && (() => { db = JSON.parse(vorher); speichern(); zeichnen(); melden('Wiederhergestellt'); }));
+  if (ok && text) melden(text, undo && (() => { db = ausKarte(einsetzen(karte(db), zurueck)); speichern(); bald(); zeichnen(); melden('Wiederhergestellt'); }));
   return ok;
 }
 let uhr;
@@ -79,7 +83,7 @@ function melden(text, undo) {
 const spieler = id => db.players.find(p => p.id === id);
 const spiel = id => db.games.find(g => g.id === id);
 const aktiv = l => l.filter(x => !x.deleted).sort(nachName);
-const neuste = () => db.plays.map((p, i) => [p, i]).sort((a, b) => b[0].date.localeCompare(a[0].date) || b[1] - a[1]).map(x => x[0]);
+const neuste = () => [...db.plays].sort((a, b) => b.date.localeCompare(a.date) || (a.id < b.id ? 1 : -1)); // IDs beginnen mit der Uhrzeit
 
 function spielerAnlegen(name, color) {
   const alt = db.players.find(p => gleich(p.name, name));
@@ -117,6 +121,7 @@ function rangliste() {
     ${rang.length ? `<ul class="bahnen">${rang.map(r => `<li class="bahn"><b>${esc(r.p.name)}</b><span class="spur" aria-hidden="true">${felder}${kegel(r.p.color, '', `left:${r.siege / ziel * 100}%`)}</span><span class="siege zahl">${r.siege}<span class="sr"> ${r.siege === 1 ? 'Sieg' : 'Siege'}</span></span></li>`).join('')}</ul>`
       : `<p class="leer">Noch keine Partie eingetragen. Mit jedem Sieg rückt die Spielfigur ein Feld weiter.</p><a class="knopf haupt" href="#neu">Erste Partie eintragen</a>`}
   </div></div>
+  ${abgleichHinweis()}
   ${rang.length ? `<div class="breite">
     <section><h2>${g ? esc(g.name) : 'Alle Spieler'}</h2><div class="rollen"><table><thead><tr><th>Spieler</th><th>Partien</th><th>Siege</th><th>Quote</th>${mitPunkten ? '<th>Schnitt</th><th>Bestwert</th>' : ''}</tr></thead><tbody class="zahl">
       ${rang.map(r => `<tr><td>${esc(r.p.name)}</td><td>${r.n}</td><td>${r.siege}</td><td>${Math.round(r.quote * 100)} %</td>${mitPunkten ? `<td>${r.schnitt == null ? '–' : zahl(r.schnitt)}</td><td>${r.best == null ? '–' : zahl(r.best)}</td>` : ''}</tr>`).join('')}</tbody></table></div></section>
@@ -222,7 +227,8 @@ function listen() {
   return `<div class="breite"><section><h1>Verwalten</h1></section>
   <section><h2>Spieler</h2><ul class="liste">${ps.map(p => `<li><span class="name">${kegel(p.color, 'klein')}<span>${esc(p.name)}</span></span><button class="knopf" data-a="spieler-auf" data-id="${esc(p.id)}" aria-label="${esc(p.name)} ändern">Ändern</button></li>`).join('') || '<li class="leise">Noch keine Spieler angelegt.</li>'}</ul><p style="margin-top:.8rem"><button class="knopf haupt" data-a="spieler-neu">Spieler hinzufügen</button></p></section>
   <section><h2>Spiele</h2><ul class="liste">${gs.map(g => `<li><span><b style="font-weight:500">${esc(g.name)}</b><br><span class="leise">${ARTEN[g.type]}, ${g.variants.filter(v => !v.deleted).map((v, i) => i ? `${esc(v.name)} ${spanne(v)}` : spanne(v)).join(', ')}</span></span><button class="knopf" data-a="spiel-auf" data-id="${esc(g.id)}" aria-label="${esc(g.name)} ändern">Ändern</button></li>`).join('') || '<li class="leise">Noch keine Spiele angelegt.</li>'}</ul><p style="margin-top:.8rem"><button class="knopf haupt" data-a="spiel-neu">Spiel hinzufügen</button></p></section>
-  <section class="block" style="gap:.8rem"><h2 style="margin:0">Sicherung</h2><p>Alle Daten liegen nur in diesem Browser auf diesem Gerät. Speichere ab und zu eine Sicherung. Mit ihr kannst du die Daten auch auf ein anderes Gerät übertragen.</p><div class="reihe"><button class="knopf" data-a="export">Sicherung speichern</button><button class="knopf" data-a="import">Sicherung laden</button></div></section></div>`;
+  ${abgleichBereich()}
+  <section class="block" style="gap:.8rem"><h2 style="margin:0">Sicherung</h2><p>${zustand() ? 'Eine geladene Sicherung ersetzt die Daten auf allen verbundenen Geräten.' : 'Alle Daten liegen nur in diesem Browser auf diesem Gerät. Speichere ab und zu eine Sicherung. Mit ihr kannst du die Daten auch auf ein anderes Gerät übertragen.'}</p><div class="reihe"><button class="knopf" data-a="export">Sicherung speichern</button><button class="knopf" data-a="import">Sicherung laden</button></div></section></div>`;
 }
 function spielerDialog(p) {
   dlg.innerHTML = `<form id="f-spieler" data-id="${p ? esc(p.id) : ''}"><h2>${p ? 'Spieler ändern' : 'Spieler hinzufügen'}</h2>
@@ -280,12 +286,12 @@ function spielSpeichern(f) {
   }, id ? 'Änderungen gespeichert' : `${name} hinzugefügt`)) return;
   if (!id && seite() === 'neu' && e) { e.game = neuId; e.fix = false; e.sieger = null; zeichnen(); }
 }
-/* Wer oder was in alten Partien vorkommt, wird nur ausgeblendet. */
-function loeschen(liste, id, benutzt, text) {
+/* Spieler und Spiele werden nur ausgeblendet: Auch ein anderes Gerät kann noch Partien mit ihnen haben. */
+function loeschen(liste, id, text) {
   dlg.close();
   aendern(() => {
-    if (benutzt) db[liste].find(x => x.id === id).deleted = true;
-    else db[liste] = db[liste].filter(x => x.id !== id);
+    if (liste === 'plays') db.plays = db.plays.filter(x => x.id !== id);
+    else db[liste].find(x => x.id === id).deleted = true;
     if (e && liste === 'players') e.pl = e.pl.filter(x => x !== id);
   }, text, true);
 }
@@ -335,14 +341,14 @@ const AKTION = {
   'name-neu': nameNeu,
   abbrechen: () => { e = null; gehe('verlauf'); },
   'partie-auf': id => partieDialog(db.plays.find(p => p.id === id)),
-  'partie-edit': id => { dlg.close(); bearbeiten(db.plays.find(p => p.id === id)); gehe('neu'); },
-  'partie-weg': id => loeschen('plays', id, false, 'Partie gelöscht'),
+  'partie-edit': id => { const p = db.plays.find(x => x.id === id); dlg.close(); if (!p) { zeichnen(); melden('Diese Partie wurde auf einem anderen Gerät gelöscht'); return; } bearbeiten(p); gehe('neu'); },
+  'partie-weg': id => loeschen('plays', id, 'Partie gelöscht'),
   'spieler-neu': () => spielerDialog(),
   'spieler-auf': id => spielerDialog(spieler(id)),
-  'spieler-weg': id => { const b = db.plays.some(p => p.scores.some(s => s.p === id)); loeschen('players', id, b, `${spieler(id).name} gelöscht${b ? ', alte Partien bleiben erhalten' : ''}`); },
+  'spieler-weg': id => { const b = db.plays.some(p => p.scores.some(s => s.p === id)); loeschen('players', id, `${spieler(id).name} gelöscht${b ? ', alte Partien bleiben erhalten' : ''}`); },
   'spiel-neu': () => spielDialog(),
   'spiel-auf': id => spielDialog(spiel(id)),
-  'spiel-weg': id => { const b = db.plays.some(p => p.game === id); loeschen('games', id, b, `${spiel(id).name} gelöscht${b ? ', alte Partien bleiben erhalten' : ''}`); },
+  'spiel-weg': id => { const b = db.plays.some(p => p.game === id); loeschen('games', id, `${spiel(id).name} gelöscht${b ? ', alte Partien bleiben erhalten' : ''}`); },
   'zusatz-neu': () => { $('#zusaetze').insertAdjacentHTML('beforeend', zusatz()); $('#zusaetze').lastElementChild.querySelector('input').select(); },
   'zusatz-weg': (id, b) => b.closest('.zusatz').remove(),
   zu: () => dlg.close(),
@@ -376,5 +382,5 @@ document.addEventListener('keydown', ev => {
 });
 
 laden();
-zeichnen();
+addEventListener('DOMContentLoaded', zeichnen);
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});

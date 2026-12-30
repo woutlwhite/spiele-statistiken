@@ -1,7 +1,7 @@
 /* Offline-Cache: sofort aus dem Cache antworten, im Hintergrund aktualisieren. */
-const PRE = 'spiele-statistiken-', CACHE = PRE + 'v1';
-const DATEIEN = ['./', 'app.js', 'rubik.woff2', 'icon.svg', 'manifest.webmanifest'];
-self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(DATEIEN)).then(() => self.skipWaiting())));
+const PRE = 'spiele-statistiken-', CACHE = PRE + 'v2';
+const DATEIEN = ['./', 'app.js', 'sync.js', 'rubik.woff2', 'icon.svg', 'manifest.webmanifest'];
+self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(DATEIEN.map(d => new Request(d, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys()
   .then(ks => Promise.all(ks.filter(k => k.startsWith(PRE) && k !== CACHE).map(k => caches.delete(k))))
   .then(() => self.clients.claim())));
