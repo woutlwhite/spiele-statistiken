@@ -1,9 +1,9 @@
 'use strict';
-/* Abgleich mit api.php (SQLite). Die App arbeitet immer lokal, übertragen werden nur Änderungen.
+/* Abgleich mit server/api.php (SQLite). Die App arbeitet immer lokal, übertragen werden nur Änderungen.
    Jeder Datensatz hat einen Schlüssel wie "plays/abc"; bei Konflikten gilt die zuletzt übertragene Fassung. */
 const SKEY = KEY + ':sync';
 // Auf GitHub Pages liegt nur die App, der Speicher ist auf dem eigenen Webspace.
-const API = location.hostname.endsWith('.github.io') ? 'https://blosshaxat.at/spiele-statistiken/api.php' : 'api.php';
+const API = location.hostname.endsWith('.github.io') ? 'https://blosshaxat.at/spiele-statistiken/api.php' : 'server/api.php';
 const TEILE = ['players', 'games', 'plays'];
 let server = 'unbekannt'; // unbekannt | fehlt | neu | bereit | gestoert
 let serverFehler = '', letzter = null, laeuft = false, nochmal = false, warte = 0;
@@ -177,7 +177,7 @@ AKTION.trennen = () => {
 async function serverSuchen() {
   if (zustand()) { abgleichen(); return; }
   try { server = (await api('status')).eingerichtet ? 'bereit' : 'neu'; serverFehler = ''; }
-  catch (x) { server = API === 'api.php' && ['fehlt', 'offline'].includes(x.message) ? 'fehlt' : 'gestoert'; serverFehler = server === 'gestoert' ? x.message : ''; }
+  catch (x) { server = !API.startsWith('https:') && ['fehlt', 'offline'].includes(x.message) ? 'fehlt' : 'gestoert'; serverFehler = server === 'gestoert' ? x.message : ''; }
   if (server !== 'fehlt') auffrischen();
 }
 addEventListener('online', serverSuchen);

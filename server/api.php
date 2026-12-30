@@ -2,20 +2,31 @@
 /* Speicher für die Spiele-Statistik: eine SQLite-Datei, geschützt durch ein Passwort. Ab PHP 7.4. */
 declare(strict_types=1);
 ini_set('display_errors', '0');
-header('Content-Type: application/json; charset=utf-8');
+header_remove('X-Powered-By');
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
-
-/* Die App darf auch auf GitHub Pages liegen und von dort auf diesen Speicher zugreifen. */
-const ERLAUBT = ['https://woutlwhite.github.io'];
+header('X-Robots-Tag: noindex');
 header('Vary: Origin');
-if (in_array($_SERVER['HTTP_ORIGIN'] ?? '', ERLAUBT, true)) {
-  header('Access-Control-Allow-Origin: ' . $_SERVER['HTTP_ORIGIN']);
+
+/* Nur die App auf GitHub Pages bekommt eine Antwort. Wer die Adresse im Browser öffnet, sieht "Not Found".
+   Das versteckt den Speicher nur, geschützt sind die Daten durch Passwort und Gerätetoken. */
+const ERLAUBT = ['https://woutlwhite.github.io'];
+$herkunft = $_SERVER['HTTP_ORIGIN'] ?? '';
+$methode = $_SERVER['REQUEST_METHOD'] ?? '';
+$lokal = PHP_SAPI === 'cli-server'; // php -S zum Entwickeln
+if (!in_array($methode, ['POST', 'OPTIONS'], true) || (!in_array($herkunft, ERLAUBT, true) && !$lokal)) {
+  http_response_code(404);
+  header('Content-Type: text/html; charset=utf-8');
+  exit('<!doctype html><title>404 Not Found</title><h1>Not Found</h1>');
+}
+if (in_array($herkunft, ERLAUBT, true)) {
+  header('Access-Control-Allow-Origin: ' . $herkunft);
   header('Access-Control-Allow-Headers: Content-Type, X-Spiele-Token');
   header('Access-Control-Allow-Methods: POST');
   header('Access-Control-Max-Age: 86400');
-  if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(204); exit; }
 }
+if ($methode === 'OPTIONS') { http_response_code(204); exit; }
+header('Content-Type: application/json; charset=utf-8');
 
 function antwort(array $d, int $code = 200): void { http_response_code($code); echo json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); exit; }
 function fehler(string $was, int $code): void { antwort(['app' => 'spiele', 'fehler' => $was], $code); }
@@ -49,7 +60,6 @@ function datenbankDatei(): string {
   return '';
 }
 
-if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') fehler('methode', 405);
 if (!in_array('sqlite', class_exists('PDO') ? PDO::getAvailableDrivers() : [], true)) fehler('sqlite', 500);
 $roh = (string) file_get_contents('php://input', false, null, 0, 6000001);
 if (strlen($roh) > 6000000) fehler('gross', 413);
