@@ -13,7 +13,7 @@ Reines HTML, CSS und JavaScript, dazu ein PHP-Skript für den Abgleich. Kein npm
 
 **App:** https://woutlwhite.github.io/spiele-statistiken/
 
-GitHub Pages liefert den Branch `main` aus, jeder Push ist ein Deploy.
+Jeder Push auf `main` veröffentlicht die App über `.github/workflows/deploy.yml` auf GitHub Pages (Einstellung „Source: GitHub Actions“).
 
 ## Speicher auf dem Webspace
 
