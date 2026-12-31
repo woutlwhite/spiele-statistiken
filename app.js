@@ -42,6 +42,10 @@ function pruefen(d) {
     if (!gid.has(p.game) || !/^\d{4}-\d\d-\d\d$/.test(p.date) || isNaN(new Date(p.date + 'T12:00'))) throw new Error('Partie');
     const scores = p.scores.map(s => { if (!pid.has(s.p)) throw new Error('Spieler'); return { p: s.p, s: Number.isFinite(s.s) ? s.s : null }; });
     const q = { id: txt(p.id), game: p.game, variant: String(p.variant), date: p.date, scores, winners: p.winners.filter(w => scores.some(s => s.p === w)) };
+    if (p.stand) { // Nachgetragener Stand: Siege je Spieler in der Reihenfolge von scores.
+      if (p.stand.length !== scores.length || !p.stand.every(n => Number.isInteger(n) && n >= 0 && n < 100000)) throw new Error('Stand');
+      return { ...q, scores: scores.map(x => ({ p: x.p, s: null })), winners: [], stand: [...p.stand] };
+    }
     if (!p.runden) return q;
     // Ein Satz: mehrere Partien, jede mit Datum und Punkten in der Reihenfolge von scores.
     q.runden = p.runden.map(x => { if (x.s.length !== scores.length || !x.s.every(Number.isFinite) || !/^\d{4}-\d\d-\d\d$/.test(x.d)) throw new Error('Satz'); return { d: x.d, s: [...x.s] }; });
@@ -75,6 +79,8 @@ function satzText(g, p) {
   return `${st.vorsprung ? `${spieler(p.scores[st.erster].p).name} führt mit ${zahl(st.vorsprung)} Vorsprung.` : p.scores.length > 1 ? 'Gleichstand.' : ''} ${st.vorsprung === 0 && g.satz.art === 'vorsprung' ? `Der Satz endet bei ${zahl(g.satz.n)} Vorsprung.` : rest}`.replace('Gleichstand. Gleichstand,', 'Gleichstand,');
 }
 const offeneSaetze = () => neuste().filter(p => p.offen);
+const siegeVon = p => p.stand.reduce((a, b) => a + b, 0);
+const anzahl = l => l.reduce((a, p) => a + (p.stand ? siegeVon(p) : 1), 0);
 const partien = n => n === 1 ? '1 Partie' : `${n} Partien`;
 
 let db;
@@ -136,13 +142,13 @@ function rangliste() {
   const plays = db.plays.filter(p => !filter || p.game === filter);
   const g = spiel(filter), mitPunkten = g && g.rule !== 'ohne';
   const rang = aktiv(db.players).map(p => {
-    const alle = plays.filter(x => x.scores.some(s => s.p === p.id)), m = alle.filter(x => !x.offen);
+    const alle = plays.filter(x => x.scores.some(s => s.p === p.id)), m = alle.filter(x => !x.offen && !x.stand), vor = alle.filter(x => x.stand);
     // Einzelne Partien innerhalb der Sätze
     let rn = 0, rs = 0;
     if (g && g.satz) alle.forEach(x => { const i = x.scores.findIndex(s => s.p === p.id); (x.runden || []).forEach(q => { rn++; const best = g.rule === 'tief' ? Math.min(...q.s) : Math.max(...q.s); if (q.s[i] === best && q.s.filter(v => v === best).length === 1) rs++; }); });
     const pkt = m.map(x => x.scores.find(s => s.p === p.id).s).filter(s => s != null);
-    const siege = m.filter(x => x.winners.includes(p.id)).length;
-    return { p, da: alle.length, rn, rs, n: m.length, siege, quote: m.length ? siege / m.length : 0,
+    const siege = m.filter(x => x.winners.includes(p.id)).length + vor.reduce((a, x) => a + x.stand[x.scores.findIndex(s => s.p === p.id)], 0), n = m.length + anzahl(vor);
+    return { p, da: alle.length, rn, rs, n, siege, quote: n ? siege / n : 0,
       schnitt: pkt.length ? pkt.reduce((a, b) => a + b, 0) / pkt.length : null,
       best: pkt.length ? (g && g.rule === 'tief' ? Math.min(...pkt) : Math.max(...pkt)) : null };
   }).filter(r => r.da).sort((a, b) => b.siege - a.siege || b.quote - a.quote || nachName(a.p, b.p));
@@ -150,7 +156,7 @@ function rangliste() {
   const ziel = Math.max(5, ...rang.map(r => r.siege));
   const felder = ziel <= 20 ? Array.from({ length: ziel + 1 }, (_, i) => `<i style="left:${i / ziel * 100}%"></i>`).join('') : '';
   const gespielt = db.games.filter(x => db.plays.some(p => p.game === x.id)).sort(nachName);
-  const oft = gespielt.map(x => ({ x, n: db.plays.filter(p => p.game === x.id).length, d: db.plays.filter(p => p.game === x.id).map(p => p.date).sort().pop() })).sort((a, b) => b.n - a.n);
+  const oft = gespielt.map(x => ({ x, n: anzahl(db.plays.filter(p => p.game === x.id)), d: db.plays.filter(p => p.game === x.id).map(p => p.date).sort().pop() })).sort((a, b) => b.n - a.n);
 
   return `<div class="brett"><div class="breite">
     <div class="kopf"><h1>Rangliste</h1>${gespielt.length ? `<select id="filter" data-f="filter" aria-label="Spiel für die Rangliste"><option value="">Alle Spiele</option>${gespielt.map(x => `<option value="${esc(x.id)}" ${x.id === filter ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}</div>
@@ -174,6 +180,7 @@ function entwurf() {
   return { id: null, game: g, variant: null, fix: false, date: heute(), pl: [], pkt: {}, sieger: null };
 }
 function bearbeiten(p) {
+  if (p.stand) { e = { id: p.id, game: p.game, variant: p.variant, fix: true, date: p.date, pl: p.scores.map(s => s.p), pkt: Object.fromEntries(p.scores.map((s, i) => [s.p, String(p.stand[i])])), sieger: null, nach: true }; return; }
   if (p.runden) { e = { id: p.id, game: p.game, variant: p.variant, pl: p.scores.map(s => s.p), pkt: {}, runden: p.runden.map(x => ({ d: x.d, s: x.s.map(String) })) }; return; }
   const pkt = {};
   p.scores.forEach(s => { pkt[s.p] = s.s == null ? '' : String(s.s); });
@@ -196,6 +203,23 @@ function sieger() {
   if (g.rule === 'ohne' || !w.length || w.includes(null)) return [];
   const z = g.rule === 'tief' ? Math.min(...w) : Math.max(...w);
   return e.pl.filter((_, i) => w[i] === z);
+}
+function standFelder(g) {
+  const schon = db.plays.some(p => p.stand && p.game === g.id && p.id !== e.id && p.scores.some(s => e.pl.includes(s.p)));
+  return `<fieldset><legend>${g.satz ? 'Bisher gewonnene Sätze' : 'Bisherige Siege'}</legend>
+    ${e.pl.map(id => { const x = spieler(id); return `<div class="stand nach"><span class="name">${kegel(x.color, 'klein')}<span>${esc(x.name)}</span></span><input type="number" min="0" step="1" inputmode="numeric" data-pkt="${esc(id)}" data-f="s-${esc(id)}" value="${esc(e.pkt[id] ?? '')}" placeholder="0" aria-label="Bisherige Siege von ${esc(x.name)}" enterkeyhint="next"></div>`; }).join('')}
+    <p class="leise" style="margin-top:.5rem">Die Rangliste zählt ab diesem Stand weiter. Die Summe gilt als Anzahl der gespielten ${g.satz ? 'Sätze' : 'Partien'}.</p>
+    ${g.satz ? '<p class="leise" style="margin-top:.5rem">Meinst du die Punkte in einem laufenden Satz? Dann wähle oben „Neue Partie“ und trag die Punkte dort ein.</p>' : ''}
+    ${schon ? '<p class="hinweis" style="margin-top:.6rem">Für dieses Spiel gibt es schon einen nachgetragenen Stand. Dieser hier wird dazugezählt. Den alten kannst du im Verlauf ändern.</p>' : ''}</fieldset>`;
+}
+function standSpeichern() {
+  const f = $('#e-fehler'), w = e.pl.map(id => punkt(id) ?? 0), g = spiel(e.game);
+  f.textContent = !e.date ? 'Wähle ein Datum.' : !e.pl.length ? 'Wähle aus, wer mitgespielt hat.' : $$('[data-pkt]').some(i => i.validity.badInput) || !w.every(n => Number.isInteger(n) && n >= 0 && n < 100000) ? 'Trage ganze Zahlen ab 0 ein.' : !w.some(n => n) ? 'Trage mindestens einen Sieg ein.' : '';
+  if (f.textContent) return;
+  const war = !!e.id, neu = { id: e.id || uid(), game: e.game, variant: e.variant, date: e.date, scores: e.pl.map(p => ({ p, s: null })), winners: [], stand: w };
+  if (!aendern(() => { const i = db.plays.findIndex(x => x.id === neu.id); if (i < 0) db.plays.push(neu); else db.plays[i] = neu; })) return;
+  e = null; gehe(war ? 'verlauf' : 'rang');
+  melden(war ? 'Änderungen gespeichert' : `Stand für ${g.name} gespeichert`);
 }
 /* Der laufende Satz zur Auswahl: gleiches Spiel, gleiche Spieler. */
 function laufenderSatz() {
@@ -253,33 +277,35 @@ function eintragen() {
   if (!spiel(e.game) || (spiel(e.game).deleted && !e.id)) e.game = (aktiv(db.games)[0] || {}).id;
   const g = spiel(e.game);
   if (!g) return `<div class="breite"><section class="block"><h1>Partie eintragen</h1><p>Lege zuerst ein Spiel an, dann kannst du Partien eintragen.</p><div><button class="knopf haupt" data-a="spiel-neu">Spiel hinzufügen</button></div></section></div>`;
-  const satz = g.satz && !e.id;
+  const satz = g.satz && !e.id && !e.nach;
   // Einen laufenden Satz gleich mit seinen Spielern vorschlagen.
   if (satz && e.vor !== g.id) { e.vor = g.id; const p = offeneSaetze().find(x => x.game === g.id); if (p && !e.pl.length) e.pl = p.scores.map(s => s.p); }
   const v = varianteWaehlen(g), vs = varianten(g), n = e.pl.length, w = sieger();
   const games = aktiv(db.games); if (g.deleted) games.push(g);
   const ps = aktiv(db.players); e.pl.forEach(id => { if (spieler(id).deleted) ps.push(spieler(id)); });
   return `<div class="breite"><section><form class="block" id="partie" novalidate>
-    <h1>${e.id ? 'Partie ändern' : 'Partie eintragen'}</h1>
+    <h1>${e.nach ? (e.id ? 'Stand ändern' : 'Stand nachtragen') : e.id ? 'Partie ändern' : 'Partie eintragen'}</h1>
+    ${e.id ? '' : `<div class="wahl" role="group" aria-label="Was möchtest du eintragen?"><button type="button" class="chip" data-a="modus" data-id="" data-f="m-neu" aria-pressed="${!e.nach}">Neue Partie</button><button type="button" class="chip" data-a="modus" data-id="nach" data-f="m-nach" aria-pressed="${!!e.nach}">Bisheriger Stand</button></div>`}
     <div class="block" style="gap:.6rem"><label class="feld"><b>Spiel</b><select id="e-spiel" data-f="e-spiel">${games.map(x => `<option value="${esc(x.id)}" ${x === g ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
       ${vs.length > 1 ? `<div class="wahl" role="group" aria-label="Variante">${vs.map(x => `<button type="button" class="chip" data-a="variante" data-id="${esc(x.id)}" data-f="v-${esc(x.id)}" aria-pressed="${x === v}">${esc(x.name)}, ${spanne(x)}</button>`).join('')}</div>` : `<p class="leise">${ARTEN[g.type]}, ${spanne(v)}</p>`}
       <div><button type="button" class="knopf" data-a="spiel-neu">Neues Spiel hinzufügen</button></div></div>
-    <label class="feld"><b>Datum</b><input type="date" id="e-datum" value="${esc(e.date)}" required style="max-width:12rem"></label>
+    <label class="feld"><b>${e.nach ? 'Stand vom' : 'Datum'}</b><input type="date" id="e-datum" value="${esc(e.date)}" required style="max-width:12rem"></label>
     <fieldset><legend>Wer spielt mit?</legend>
       <div class="wahl">${ps.map(p => `<button type="button" class="chip" data-a="mit" data-id="${esc(p.id)}" data-f="p-${esc(p.id)}" aria-pressed="${e.pl.includes(p.id)}">${kegel(p.color, 'klein')}${esc(p.name)}</button>`).join('')}</div>
       <div class="neu"><input id="e-neu" data-f="e-neu" maxlength="40" placeholder="Neuer Name" aria-label="Neuer Spielername" autocomplete="off" enterkeyhint="done"><button type="button" class="knopf" data-a="name-neu">Hinzufügen</button></div>
     </fieldset>
     ${n && (n < v.min || n > v.max) ? `<p class="hinweis">${esc(v.name)} ist für ${spanne(v)}, ausgewählt ${n === 1 ? 'ist 1' : `sind ${n}`}. Eintragen geht trotzdem.</p>` : ''}
-    ${n && satz ? satzFelder(g) : n ? `<fieldset><legend>${g.rule === 'ohne' ? 'Wer hat gewonnen?' : 'Spielstand'}</legend>
+    ${n && e.nach ? standFelder(g) : n && satz ? satzFelder(g) : n ? `<fieldset><legend>${g.rule === 'ohne' ? 'Wer hat gewonnen?' : 'Spielstand'}</legend>
       ${e.pl.map(id => { const p = spieler(id); return `<div class="stand ${g.rule === 'ohne' ? 'ohne' : ''}"><span class="name">${kegel(p.color, 'klein')}<span>${esc(p.name)}</span></span>${g.rule === 'ohne' ? '' : `<input type="number" step="any" data-pkt="${esc(id)}" data-f="s-${esc(id)}" value="${esc(e.pkt[id] ?? '')}" aria-label="Punkte von ${esc(p.name)}" enterkeyhint="next">`}<button type="button" class="chip sieg" data-a="sieg" data-id="${esc(id)}" data-f="w-${esc(id)}" aria-pressed="${w.includes(id)}" aria-label="${esc(p.name)} hat gewonnen">Sieg</button></div>`; }).join('')}
       ${g.rule === 'ohne' ? '' : `<p class="leise" style="margin-top:.5rem">${WERTUNG[g.rule]}. Der Sieg wird automatisch markiert, du kannst ihn antippen und ändern.</p>`}</fieldset>` : ''}
     <p class="fehler" id="e-fehler" role="alert"></p>
-    <div class="reihe"><button class="knopf haupt">${e.id ? 'Änderungen speichern' : 'Partie speichern'}</button>${e.id ? '<button type="button" class="knopf" data-a="abbrechen">Abbrechen</button>' : ''}</div>
+    <div class="reihe"><button class="knopf haupt">${e.id ? 'Änderungen speichern' : e.nach ? 'Stand speichern' : 'Partie speichern'}</button>${e.id ? '<button type="button" class="knopf" data-a="abbrechen">Abbrechen</button>' : ''}</div>
   </form></section></div>`;
 }
 function siegerZeigen() { const w = sieger(); $$('.sieg').forEach(b => b.setAttribute('aria-pressed', w.includes(b.dataset.id))); }
 function partieSpeichern() {
   if (e.runden) return satzSpeichern();
+  if (e.nach) return standSpeichern();
   if (spiel(e.game).satz && !e.id) return rundeSpeichern(spiel(e.game));
   const w = sieger(), f = $('#e-fehler');
   const kaputt = $$('[data-pkt]').find(i => i.validity.badInput);
@@ -299,6 +325,7 @@ function partieSpeichern() {
 
 /* ---------- Verlauf ---------- */
 function punkteListe(p, g) {
+  if (p.stand) return `<ul class="punkte zahl">${p.scores.map((s, i) => [s, p.stand[i]]).sort((a, b) => b[1] - a[1]).map(([s, n]) => `<li>${kegel(spieler(s.p).color, 'klein')}<span>${esc(spieler(s.p).name)} ${n} ${n === 1 ? 'Sieg' : 'Siege'}</span></li>`).join('')}</ul>`;
   const sc = [...p.scores].sort((a, b) => p.winners.includes(b.p) - p.winners.includes(a.p) || (g.rule === 'tief' ? (a.s ?? Infinity) - (b.s ?? Infinity) : (b.s ?? -Infinity) - (a.s ?? -Infinity)) || 0);
   return `<ul class="punkte zahl">${sc.map(s => `<li class="${p.winners.includes(s.p) ? 'gewonnen' : ''}">${kegel(spieler(s.p).color, 'klein')}<span>${esc(spieler(s.p).name)}${s.s == null ? '' : ` ${zahl(s.s)}`}</span>${p.winners.includes(s.p) ? '<span class="krone">Sieg</span>' : ''}</li>`).join('')}</ul>`;
 }
@@ -308,12 +335,12 @@ function verlauf() {
   return `<div class="breite"><section><h1>Verlauf</h1></section>
   ${tage.size ? [...tage].map(([d, ps]) => `<section><h2>${datum(d)}</h2><ul class="liste">${ps.map(p => {
     const g = spiel(p.game), v = g.variants.find(x => x.id === p.variant);
-    return `<li class="partie"><div class="oben"><div><h3>${esc(g.name)}</h3>${v && g.variants.length > 1 ? `<span class="leise">${esc(v.name)}</span>` : ''}${p.runden ? `<span class="leise">${v && g.variants.length > 1 ? ', ' : ''}${p.offen ? 'Satz läuft noch' : 'Satz'}, ${partien(p.runden.length)}</span>` : ''}</div><button class="knopf" data-a="partie-auf" data-id="${esc(p.id)}" aria-label="${esc(g.name)} ändern">Ändern</button></div>
+    return `<li class="partie"><div class="oben"><div><h3>${esc(g.name)}</h3>${v && g.variants.length > 1 ? `<span class="leise">${esc(v.name)}</span>` : ''}${p.stand ? `<span class="leise">${v && g.variants.length > 1 ? ', ' : ''}Nachgetragener Stand</span>` : ''}${p.runden ? `<span class="leise">${v && g.variants.length > 1 ? ', ' : ''}${p.offen ? 'Satz läuft noch' : 'Satz'}, ${partien(p.runden.length)}</span>` : ''}</div><button class="knopf" data-a="partie-auf" data-id="${esc(p.id)}" aria-label="${esc(g.name)} ändern">Ändern</button></div>
     ${punkteListe(p, g)}</li>`;
   }).join('')}</ul></section>`).join('') : '<p>Hier erscheinen deine Partien, sobald du die erste eingetragen hast.</p><p style="margin-top:1rem"><a class="knopf haupt" href="#neu">Partie eintragen</a></p>'}</div>`;
 }
 function partieDialog(p) {
-  dlg.innerHTML = `<form method="dialog"><h2>${esc(spiel(p.game).name)}</h2><p class="leise">${datum(p.date)}</p><div class="reihe"><button type="button" class="knopf haupt" data-a="partie-edit" data-id="${esc(p.id)}">${p.runden ? 'Satz' : 'Partie'} ändern</button><button type="button" class="knopf weg" data-a="partie-weg" data-id="${esc(p.id)}">Löschen</button><button class="knopf">Schließen</button></div></form>`;
+  dlg.innerHTML = `<form method="dialog"><h2>${esc(spiel(p.game).name)}</h2><p class="leise">${datum(p.date)}</p><div class="reihe"><button type="button" class="knopf haupt" data-a="partie-edit" data-id="${esc(p.id)}">${p.stand ? 'Stand' : p.runden ? 'Satz' : 'Partie'} ändern</button><button type="button" class="knopf weg" data-a="partie-weg" data-id="${esc(p.id)}">Löschen</button><button class="knopf">Schließen</button></div></form>`;
   dlg.showModal();
 }
 
@@ -413,7 +440,7 @@ $('#datei').onchange = async ev => {
   try { neu = pruefen(JSON.parse(await f.text())); }
   catch { melden('Diese Datei ist keine gültige Sicherung. Deine Daten sind unverändert.'); return; }
   e = null;
-  aendern(() => { db = neu; }, `Sicherung geladen, ${neu.plays.length === 1 ? '1 Partie' : `${neu.plays.length} Partien`}`, true);
+  aendern(() => { db = neu; }, `Sicherung geladen, ${partien(anzahl(neu.plays))}`, true);
 };
 
 /* ---------- Navigation und Ereignisse ---------- */
@@ -439,6 +466,7 @@ const AKTION = {
   variante: id => { e.variant = id; e.fix = true; zeichnen(); },
   mit: id => { e.pl = e.pl.includes(id) ? e.pl.filter(x => x !== id) : [...e.pl, id]; e.sieger = null; zeichnen(); },
   sieg: id => { const w = sieger(); e.sieger = w.includes(id) ? w.filter(x => x !== id) : [...w, id]; siegerZeigen(); },
+  modus: id => { e.nach = !!id; e.pkt = {}; e.sieger = null; zeichnen(); },
   rundensieg: id => { e.sieger = (e.sieger || []).includes(id) ? [] : [id]; $$('.sieg').forEach(b => b.setAttribute('aria-pressed', e.sieger.includes(b.dataset.id))); },
   weiter: id => { const p = db.plays.find(x => x.id === id); if (!p) return; e = { ...entwurf(), game: p.game, variant: p.variant, fix: true, satz: id, vor: p.game, pl: p.scores.map(s => s.p) }; gehe('neu'); },
   'runde-weg': id => { e.runden.splice(+id, 1); zeichnen(); },
@@ -446,7 +474,7 @@ const AKTION = {
   abbrechen: () => { e = null; gehe('verlauf'); },
   'partie-auf': id => partieDialog(db.plays.find(p => p.id === id)),
   'partie-edit': id => { const p = db.plays.find(x => x.id === id); dlg.close(); if (!p) { zeichnen(); melden('Diese Partie wurde auf einem anderen Gerät gelöscht'); return; } bearbeiten(p); gehe('neu'); },
-  'partie-weg': id => loeschen('plays', id, 'Partie gelöscht'),
+  'partie-weg': id => { const p = db.plays.find(x => x.id === id); loeschen('plays', id, p && p.stand ? 'Stand gelöscht' : p && p.runden ? 'Satz gelöscht' : 'Partie gelöscht'); },
   'spieler-neu': () => spielerDialog(),
   'spieler-auf': id => spielerDialog(spieler(id)),
   'spieler-weg': id => { const b = db.plays.some(p => p.scores.some(s => s.p === id)); loeschen('players', id, `${spieler(id).name} gelöscht${b ? ', alte Partien bleiben erhalten' : ''}`); },

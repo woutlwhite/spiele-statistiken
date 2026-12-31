@@ -8,10 +8,10 @@ const TEILE = ['players', 'games', 'plays'];
 let server = 'unbekannt'; // unbekannt | fehlt | neu | bereit | gestoert
 let serverFehler = '', letzter = null, laeuft = false, nochmal = false, warte = 0;
 
-// Spiele und Partien mit Sätzen werden verpackt übertragen. Eine ältere App-Version kann sie dann nicht lesen
+// Spiele und Partien mit Sätzen (v2) und nachgetragene Stände (v3) werden verpackt übertragen. Eine ältere App-Version kann sie dann nicht lesen
 // und bricht ab, statt sie ohne die Sätze zurückzuschreiben.
-const packen = x => JSON.stringify(x.satz || x.runden ? { id: x.id, v2: x } : x);
-const auspacken = v => { const x = JSON.parse(v); return x.v2 || x; };
+const packen = x => JSON.stringify(x.stand ? { id: x.id, v3: x } : x.satz || x.runden ? { id: x.id, v2: x } : x);
+const auspacken = v => { const x = JSON.parse(v); return x.v3 || x.v2 || x; };
 const karte = d => new Map(TEILE.flatMap(t => pruefen(d)[t].map(x => [`${t}/${x.id}`, packen(x)])));
 function ausKarte(m) {
   const d = { players: [], games: [], plays: [] };
@@ -65,7 +65,11 @@ function auffrischen() {
   zeichnen();
 }
 let offen = false;
-const nachholen = () => setTimeout(() => { if (offen) { offen = false; auffrischen(); } }, 150);
+// Solange ein Finger oder die Maus gedrückt ist, nicht neu zeichnen, sonst ginge der Klick verloren.
+let gedrueckt = false;
+const nachholen = () => setTimeout(() => { if (gedrueckt) nachholen(); else if (offen) { offen = false; auffrischen(); } }, 150);
+addEventListener('pointerdown', () => { gedrueckt = true; }, true);
+['pointerup', 'pointercancel'].forEach(t => addEventListener(t, () => { gedrueckt = false; }, true));
 dlg.addEventListener('close', nachholen);
 app.addEventListener('focusout', nachholen);
 

@@ -5,6 +5,7 @@ Brett- und Kartenspiele eintragen, Punkte und Siege verfolgen.
 - Spiele mit Art, Wertung, Spielerzahl und Ergänzungen anlegen
 - Partien mit Spielern, Punkten und Sieger eintragen, später ändern oder löschen
 - Spiele in Sätzen, bis zu einem Vorsprung oder einer Punktzahl (z. B. Backgammon)
+- Bisherigen Stand nachtragen, z. B. 21:18 Siege
 - Rangliste gesamt oder pro Spiel
 - Funktioniert offline und lässt sich am Handy zum Startbildschirm hinzufügen
 
