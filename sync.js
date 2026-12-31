@@ -8,10 +8,14 @@ const TEILE = ['players', 'games', 'plays'];
 let server = 'unbekannt'; // unbekannt | fehlt | neu | bereit | gestoert
 let serverFehler = '', letzter = null, laeuft = false, nochmal = false, warte = 0;
 
-const karte = d => new Map(TEILE.flatMap(t => pruefen(d)[t].map(x => [`${t}/${x.id}`, JSON.stringify(x)])));
+// Spiele und Partien mit Sätzen werden verpackt übertragen. Eine ältere App-Version kann sie dann nicht lesen
+// und bricht ab, statt sie ohne die Sätze zurückzuschreiben.
+const packen = x => JSON.stringify(x.satz || x.runden ? { id: x.id, v2: x } : x);
+const auspacken = v => { const x = JSON.parse(v); return x.v2 || x; };
+const karte = d => new Map(TEILE.flatMap(t => pruefen(d)[t].map(x => [`${t}/${x.id}`, packen(x)])));
 function ausKarte(m) {
   const d = { players: [], games: [], plays: [] };
-  m.forEach((v, k) => d[k.split('/')[0]].push(JSON.parse(v)));
+  m.forEach((v, k) => d[k.split('/')[0]].push(auspacken(v)));
   // Fehlt ein Bezug (z. B. nach gleichzeitigem Rückgängig), bleibt die Partie mit Platzhalter erhalten.
   const da = t => new Set(d[t].map(x => x.id)), ps = da('players'), gs = da('games');
   d.plays.forEach(p => {
@@ -105,30 +109,30 @@ async function verbinden(aktion, passwort) {
   const { token } = await api(aktion, { passwort });
   const r = await api('abgleich', { seit: 0, aenderungen: [] }, token);
   const dort = einsetzen(new Map(), r.eintraege), weg = new Set(r.eintraege.filter(x => x[1] == null).map(x => x[0]));
-  const fern = t => [...dort].filter(([k]) => k.startsWith(t + '/')).map(([, v]) => JSON.parse(v));
+  const fern = t => [...dort].filter(([k]) => k.startsWith(t + '/')).map(([, v]) => auspacken(v));
   const hier = pruefen(db), sp = {}, vm = {}, gm = {}, erg = new Map(dort);
   const fp = fern('players'), fg = fern('games');
   hier.players.forEach(p => {
     const t = fp.find(x => x.id === p.id) || fp.find(x => gleich(x.name, p.name));
     sp[p.id] = t ? t.id : p.id;
-    if (!t) erg.set('players/' + p.id, JSON.stringify(p));
+    if (!t) erg.set('players/' + p.id, packen(p));
   });
   hier.games.forEach(g => {
     const t = fg.find(x => x.id === g.id) || fg.find(x => gleich(x.name, g.name));
     gm[g.id] = t ? t.id : g.id; vm[g.id] = {};
-    if (!t) { erg.set('games/' + g.id, JSON.stringify(g)); return; }
+    if (!t) { erg.set('games/' + g.id, packen(g)); return; }
     g.variants.forEach(v => {
       const tv = t.variants.find(x => x.id === v.id) || t.variants.find(x => gleich(x.name, v.name));
       if (tv) vm[g.id][v.id] = tv.id;
       else if (hier.plays.some(p => p.game === g.id && p.variant === v.id)) t.variants.push(v);
     });
-    erg.set('games/' + t.id, JSON.stringify(t));
+    erg.set('games/' + t.id, packen(t));
   });
   hier.plays.forEach(p => {
     const k = 'plays/' + p.id;
     if (dort.has(k) || weg.has(k)) return;
     const f = x => sp[x] || x;
-    erg.set(k, JSON.stringify({ ...p, variant: vm[p.game][p.variant] || p.variant, game: gm[p.game], scores: p.scores.map(s => ({ ...s, p: f(s.p) })), winners: p.winners.map(f) }));
+    erg.set(k, packen({ ...p, variant: vm[p.game][p.variant] || p.variant, game: gm[p.game], scores: p.scores.map(s => ({ ...s, p: f(s.p) })), winners: p.winners.map(f) }));
   });
   const vorher = db;
   db = ausKarte(erg);
