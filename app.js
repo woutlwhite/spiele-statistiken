@@ -231,13 +231,15 @@ function satzFelder(g) {
   if (p) e.pl = p.scores.map(s => s.p);
   return `<fieldset><legend>${p ? 'Laufender Satz' : 'Neuer Satz'}</legend>
     <p class="leise">${p ? esc(satzText(g, p)) : `${satzRegel(g)}.`}</p>
-    ${e.pl.map((id, i) => { const x = spieler(id), st = p ? p.scores[i].s : 0; return `<div class="stand satz"><span class="name">${kegel(x.color, 'klein')}<span>${esc(x.name)}</span></span><span class="summe zahl"><span class="sr">Stand </span>${zahl(st)}</span>${ohne ? `<button type="button" class="chip sieg" data-a="rundensieg" data-id="${esc(id)}" data-f="w-${esc(id)}" aria-pressed="${(e.sieger || []).includes(id)}" aria-label="${esc(x.name)} hat diese Partie gewonnen">Sieg</button>` : `<input type="number" step="any" data-pkt="${esc(id)}" data-f="s-${esc(id)}" value="${esc(e.pkt[id] ?? '')}" placeholder="0" aria-label="Punkte von ${esc(x.name)} in dieser Partie" enterkeyhint="next">`}</div>`; }).join('')}
-    <p class="leise" style="margin-top:.5rem">${ohne ? 'Tippe an, wer diese Partie gewonnen hat. Jeder Sieg zählt 1 Punkt.' : 'Links der Stand im Satz, rechts die Punkte aus dieser Partie. Leer zählt als 0.'}</p>
-    ${p ? `<p class="zahl" style="margin-top:.6rem">Bisher ${partien(p.runden.length)}: ${p.runden.map(x => x.s.map(zahl).join('\u00a0:\u00a0')).join(', ')}</p>` : ''}</fieldset>`;
+    ${e.pl.map((id, i) => { const x = spieler(id), st = p ? p.scores[i].s : 0; return `<div class="stand satz"><span class="name">${kegel(x.color, 'klein')}<span>${esc(x.name)}</span></span><span class="summe zahl"><span class="sr">Stand </span>${zahl(st)}</span>${ohne ? `<button type="button" class="knopf haupt" data-a="rundensieg" data-id="${esc(id)}" data-f="w-${esc(id)}" aria-label="Sieg für ${esc(x.name)} eintragen">+1 Sieg</button>` : `<input type="number" step="any" data-pkt="${esc(id)}" data-f="s-${esc(id)}" value="${esc(e.pkt[id] ?? '')}" placeholder="0" aria-label="Punkte von ${esc(x.name)} in dieser Partie" enterkeyhint="next">`}</div>`; }).join('')}
+    <p class="leise" style="margin-top:.5rem">${ohne ? 'Tippe nach jeder Partie bei der Person, die gewonnen hat, auf „+1 Sieg“. Das wird sofort gespeichert.' : 'Links der Stand im Satz, rechts die Punkte aus dieser Partie. Leer zählt als 0.'}</p>
+    ${p ? `<p class="zahl" style="margin-top:.6rem">Bisher ${partien(p.runden.length)}: ${p.runden.map(x => x.s.map(zahl).join('\u00a0:\u00a0')).join(', ')}</p><p class="leise" style="margin-top:.5rem">Alles gespeichert. Der Satz bleibt offen, du kannst jederzeit weiterspielen.</p>` : ''}</fieldset>`;
 }
 function rundeSpeichern(g) {
+  tagPruefen();
   const f = $('#e-fehler'), ohne = g.rule === 'ohne', kaputt = $$('[data-pkt]').some(i => i.validity.badInput);
   const w = e.pl.map(id => ohne ? +(e.sieger || []).includes(id) : punkt(id));
+  if (!ohne && !kaputt && laufenderSatz() && w.every(x => x == null)) { f.textContent = ''; melden('Der Stand ist schon gespeichert. Trag die Punkte ein, sobald die nächste Partie fertig ist.'); return; }
   f.textContent = !e.date ? 'Wähle ein Datum.' : e.pl.length < 2 ? 'Wähle mindestens zwei Spieler aus.' : kaputt ? 'Ein Punktestand ist keine Zahl.'
     : ohne && !w.includes(1) ? 'Tippe an, wer diese Partie gewonnen hat.' : !ohne && w.every(x => x == null) ? 'Trage die Punkte dieser Partie ein.' : '';
   if (f.textContent) return;
@@ -246,7 +248,7 @@ function rundeSpeichern(g) {
   neu.runden.push(runde); satzRechnen(neu, g);
   const alt = e;
   e = { ...e, satz: id, pkt: {}, sieger: null };
-  const text = neu.offen ? 'Partie gespeichert' : `Satz gewonnen: ${spieler(neu.winners[0]).name} mit ${neu.scores.map(x => zahl(x.s)).join(' : ')}. Ein neuer Satz beginnt.`;
+  const text = neu.offen ? (ohne ? `Sieg für ${spieler(e.pl[w.indexOf(1)]).name} gespeichert` : 'Partie gespeichert') : `Satz gewonnen: ${spieler(neu.winners[0]).name} mit ${neu.scores.map(x => zahl(x.s)).join(' : ')}. Ein neuer Satz beginnt.`;
   if (!aendern(() => { const i = db.plays.findIndex(x => x.id === id); if (i < 0) db.plays.push(neu); else db.plays[i] = neu; }, text, true)) { e = alt; zeichnen(); return; }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 }
@@ -270,9 +272,12 @@ function satzSpeichern() {
   e = null; gehe('verlauf');
   melden(neu.offen ? 'Gespeichert, der Satz läuft noch' : `Gespeichert, der Satz geht an ${spieler(neu.winners[0]).name}`);
 }
+/* Bleibt die App über Nacht offen, gilt der neue Tag, außer das Datum wurde von Hand gewählt. */
+const tagPruefen = () => { if (e && !e.id && !e.datFix) e.date = heute(); };
 function eintragen() {
   if (!e) e = entwurf();
   if (e.runden) return satzAendern();
+  tagPruefen();
   e.pl = e.pl.filter(spieler);
   if (!spiel(e.game) || (spiel(e.game).deleted && !e.id)) e.game = (aktiv(db.games)[0] || {}).id;
   const g = spiel(e.game);
@@ -299,11 +304,12 @@ function eintragen() {
       ${e.pl.map(id => { const p = spieler(id); return `<div class="stand ${g.rule === 'ohne' ? 'ohne' : ''}"><span class="name">${kegel(p.color, 'klein')}<span>${esc(p.name)}</span></span>${g.rule === 'ohne' ? '' : `<input type="number" step="any" data-pkt="${esc(id)}" data-f="s-${esc(id)}" value="${esc(e.pkt[id] ?? '')}" aria-label="Punkte von ${esc(p.name)}" enterkeyhint="next">`}<button type="button" class="chip sieg" data-a="sieg" data-id="${esc(id)}" data-f="w-${esc(id)}" aria-pressed="${w.includes(id)}" aria-label="${esc(p.name)} hat gewonnen">Sieg</button></div>`; }).join('')}
       ${g.rule === 'ohne' ? '' : `<p class="leise" style="margin-top:.5rem">${WERTUNG[g.rule]}. Der Sieg wird automatisch markiert, du kannst ihn antippen und ändern.</p>`}</fieldset>` : ''}
     <p class="fehler" id="e-fehler" role="alert"></p>
-    <div class="reihe"><button class="knopf haupt">${e.id ? 'Änderungen speichern' : e.nach ? 'Stand speichern' : 'Partie speichern'}</button>${e.id ? '<button type="button" class="knopf" data-a="abbrechen">Abbrechen</button>' : ''}</div>
+    <div class="reihe">${satz && n && g.rule === 'ohne' ? '' : `<button class="knopf haupt">${e.id ? 'Änderungen speichern' : e.nach ? 'Stand speichern' : 'Partie speichern'}</button>`}${e.id ? '<button type="button" class="knopf" data-a="abbrechen">Abbrechen</button>' : ''}</div>
   </form></section></div>`;
 }
 function siegerZeigen() { const w = sieger(); $$('.sieg').forEach(b => b.setAttribute('aria-pressed', w.includes(b.dataset.id))); }
 function partieSpeichern() {
+  tagPruefen();
   if (e.runden) return satzSpeichern();
   if (e.nach) return standSpeichern();
   if (spiel(e.game).satz && !e.id) return rundeSpeichern(spiel(e.game));
@@ -467,7 +473,11 @@ const AKTION = {
   mit: id => { e.pl = e.pl.includes(id) ? e.pl.filter(x => x !== id) : [...e.pl, id]; e.sieger = null; zeichnen(); },
   sieg: id => { const w = sieger(); e.sieger = w.includes(id) ? w.filter(x => x !== id) : [...w, id]; siegerZeigen(); },
   modus: id => { e.nach = !!id; e.pkt = {}; e.sieger = null; zeichnen(); },
-  rundensieg: id => { e.sieger = (e.sieger || []).includes(id) ? [] : [id]; $$('.sieg').forEach(b => b.setAttribute('aria-pressed', e.sieger.includes(b.dataset.id))); },
+  rundensieg: id => {
+    if (Date.now() - (e.getippt || 0) < 700) return; // Doppeltipp zählt nur einmal
+    e.sieger = [id]; e.getippt = Date.now(); rundeSpeichern(spiel(e.game));
+    e.sieger = null;
+  },
   weiter: id => { const p = db.plays.find(x => x.id === id); if (!p) return; e = { ...entwurf(), game: p.game, variant: p.variant, fix: true, satz: id, vor: p.game, pl: p.scores.map(s => s.p) }; gehe('neu'); },
   'runde-weg': id => { e.runden.splice(+id, 1); zeichnen(); },
   'name-neu': nameNeu,
@@ -498,7 +508,7 @@ document.addEventListener('input', ev => {
   const t = ev.target;
   if (t.dataset.pkt) { e.pkt[t.dataset.pkt] = t.value; e.sieger = null; siegerZeigen(); }
   if (t.dataset.r) { const [i, j] = t.dataset.r.split('-'); e.runden[i].s[j] = t.value; }
-  if (t.id === 'e-datum') e.date = t.value;
+  if (t.id === 'e-datum') { e.date = t.value; e.datFix = true; }
 });
 document.addEventListener('change', ev => {
   const t = ev.target;

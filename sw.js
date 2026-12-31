@@ -1,5 +1,5 @@
 /* Offline-Cache: sofort aus dem Cache antworten, im Hintergrund aktualisieren. */
-const PRE = 'spiele-statistiken-', CACHE = PRE + 'v6';
+const PRE = 'spiele-statistiken-', CACHE = PRE + 'v7';
 const DATEIEN = ['./', 'app.js', 'sync.js', 'rubik.woff2', 'icon.svg', 'manifest.webmanifest'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(DATEIEN.map(d => new Request(d, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys()
